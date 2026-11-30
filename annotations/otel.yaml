@@ -276,7 +276,8 @@
     instrumentation, or stay on `opentelemetry-auto-ext-rdkafka` 0.0.5.
     opentelemetry-php-contrib `main` still read the constants on 2026-11-11,
     and we found no upstream issue about it.
-  status: open
+  status: fixed
+  fixed_in: "open-telemetry/sdk 1.15.0 (ext-opentelemetry 1.5.0)"
   links:
     - { title: "contrib-auto-ext-rdkafka 0.1.0 ExtRdKafkaInstrumentation.php", url: "https://github.com/opentelemetry-php/contrib-auto-ext-rdkafka/blob/0.1.0/src/ExtRdKafkaInstrumentation.php" }
     - { title: "opentelemetry-php-contrib PR #689 (move to namespaced SemConv classes)", url: "https://github.com/open-telemetry/opentelemetry-php-contrib/pull/689" }
