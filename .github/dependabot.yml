@@ -50,6 +50,14 @@ updates:
       - /relays/go-otelc
     schedule: { interval: weekly }
     groups:
+      # relays/go-otelc's otel.instrumentation.go lists the compile-time
+      # instrumentations as go.opentelemetry.io/otelc-contrib modules (the
+      # layout otelc 1.3.0 moved to). They are neither the pin (that is the
+      # otelc toolchain, below) nor app deps, and they release together, so
+      # one PR per contrib release. A dependency joins the first group it
+      # matches, so this comes before app-deps.
+      otelc-contrib:
+        patterns: ["go.opentelemetry.io/otelc-contrib/*"]
       app-deps:
         patterns: ["*"]
         exclude-patterns:
