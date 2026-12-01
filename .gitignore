@@ -1,6 +1,11 @@
 .tools/
 relays/go-otelc/.otelc-build/
 
+# Nix: direnv's materialised shell, and whatever `nix build` symlinks.
+.direnv/
+result
+result-*
+
 # Installed dependencies. The lockfiles next to the manifests
 # (relays/node/package-lock.json, relays/php/composer.lock,
 # relays/ruby/gemfiles/<tool>/Gemfile.lock) are committed.
