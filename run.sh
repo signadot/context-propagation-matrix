@@ -48,10 +48,16 @@ if ! docker build -q -t "$cpm_image" -f cmd/cpm/Dockerfile . >/dev/null; then
 fi
 # The repository is mounted at the image's working directory, and cpm runs as
 # the invoking user so that what it writes under results/ is not root's on
-# Linux. No TTY: stdout is cpm's alone, and the calls below capture it.
+# Linux. Not under rootless Docker: there the container's root already is the
+# invoking user, and any other uid is one that cannot write to the mount.
+# No TTY: stdout is cpm's alone, and the calls below capture it.
 # GITHUB_SHA is passed on because `cpm aggregate` records it when it is set.
+cpm_user=(--user "$(id -u):$(id -g)")
+if [[ "$(docker info --format '{{.SecurityOptions}}' 2>/dev/null)" == *rootless* ]]; then
+  cpm_user=()
+fi
 cpm() {
-  docker run --rm --user "$(id -u):$(id -g)" -e GITHUB_SHA -v "$PWD:/work" "$cpm_image" "$@"
+  docker run --rm ${cpm_user[@]+"${cpm_user[@]}"} -e GITHUB_SHA -v "$PWD:/work" "$cpm_image" "$@"
 }
 
 if [[ $# -eq 0 ]]; then
