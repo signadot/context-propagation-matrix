@@ -11,7 +11,9 @@
 #
 # Variants come from variants.yaml (the registry); docker-compose.yml must
 # define relay-<id> with profile <id> for each (checked by `cpm validate`).
-# Requires Docker + docker compose, and Go (for the registry-driven CLI).
+# Requires Docker + docker compose. The registry-driven CLI (cmd/cpm) runs
+# from an image this script builds, so Go is only needed to call cpm
+# directly, as the `go run` line below does.
 #
 # Outputs (results/raw, results/latest, results/MATRIX.md) are gitignored:
 # the published copy of every run is a GitHub Release. To work from the
@@ -19,8 +21,6 @@
 #   ./run.sh fetch -raw && go run ./cmd/cpm aggregate
 set -uo pipefail
 cd "$(dirname "$0")"
-
-cpm() { go run ./cmd/cpm "$@"; }
 
 if [[ "${1:-}" == "fetch" ]]; then
   shift
@@ -32,6 +32,27 @@ fi
 if [[ -f .env ]]; then
   set -a; source .env; set +a
 fi
+
+# cpm runs from its own image (cmd/cpm/Dockerfile) rather than with `go run`,
+# so that the host needs Docker and nothing else. The image is named as
+# compose names the others, <project>-cpm, and built here: after .env, which
+# may set COMPOSE_PROJECT_NAME, and once, before the first call (`fetch`
+# above never gets this far). With nothing changed the build is all cache.
+cpm_image="${COMPOSE_PROJECT_NAME:-cpmatrix}-cpm"
+if ! docker image inspect "$cpm_image" >/dev/null 2>&1; then
+  echo "==> building $cpm_image (the cpm CLI; the first build pulls the Go image)" >&2
+fi
+if ! docker build -q -t "$cpm_image" -f cmd/cpm/Dockerfile . >/dev/null; then
+  echo "could not build $cpm_image (the cpm CLI); for the full output: docker build -f cmd/cpm/Dockerfile ." >&2
+  exit 1
+fi
+# The repository is mounted at the image's working directory, and cpm runs as
+# the invoking user so that what it writes under results/ is not root's on
+# Linux. No TTY: stdout is cpm's alone, and the calls below capture it.
+# GITHUB_SHA is passed on because `cpm aggregate` records it when it is set.
+cpm() {
+  docker run --rm --user "$(id -u):$(id -g)" -e GITHUB_SHA -v "$PWD:/work" "$cpm_image" "$@"
+}
 
 if [[ $# -eq 0 ]]; then
   echo "usage: $0 <variant>...|all|public|tool:<tool>|language:<lang>" >&2
