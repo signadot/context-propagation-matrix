@@ -18,7 +18,7 @@
 # the digest and the version as PRs: a cold build is paid once per deliberate
 # bump, not once per run. Keep the tag in front of the digest — that is the
 # form Dependabot updates.
-FROM mlocati/php-extension-installer:2.13.2 AS php-ext-installer
+FROM mlocati/php-extension-installer:2.13.4 AS php-ext-installer
 
 FROM php:8.5-apache@sha256:0a785eab8b7eb4836f9c6093771c8ea15ff8ba7269444f3da70a1d33d15fe664 AS app
 
