@@ -207,12 +207,13 @@
     argument requirement nor the ini setting is mentioned in the ExtRdKafka README.
 
     This asymmetry is outbound-only: with the packages of that run (2026-09-06),
-    consume-side extraction worked and `kafka->http` passed. It has failed
-    since run-2026-11-09.6 for a separate reason,
-    `otel-php-rdkafka-sem-conv-constants`: both hooks of the instrumentation
-    now throw before they reach the propagator. The ini setting has not been
-    re-measured with those packages. No upstream issue exists (filing
-    candidate against open-telemetry/opentelemetry-php).
+    consume-side extraction worked and `kafka->http` passed. From
+    run-2026-11-09.6 to run-2026-11-30 it failed for a separate reason,
+    `otel-php-rdkafka-sem-conv-constants` (both hooks of the instrumentation
+    threw before they reached the propagator); it passes again from
+    run-2026-11-30.1, with `opentelemetry-auto-ext-rdkafka` 0.2.0. The ini
+    setting has not been re-measured since 2026-09-06. No upstream issue
+    exists (filing candidate against open-telemetry/opentelemetry-php).
   status: config
   links:
     - { title: "ExtRdKafkaInstrumentation.php", url: "https://github.com/open-telemetry/opentelemetry-php-contrib/blob/main/src/Instrumentation/ExtRdKafka/src/ExtRdKafkaInstrumentation.php" }
@@ -272,13 +273,25 @@
     back-test of an older extension passes if it was built before that date
     and fails if it was built after.
 
-    Workaround: require `open-telemetry/sem-conv:1.44.0` beside the
+    Workaround on 0.1.0: require `open-telemetry/sem-conv:1.44.0` beside the
     instrumentation, or stay on `opentelemetry-auto-ext-rdkafka` 0.0.5.
     opentelemetry-php-contrib `main` still read the constants on 2026-11-11,
     and we found no upstream issue about it.
+
+    Fixed upstream in `opentelemetry-auto-ext-rdkafka` 0.2.0 (2026-11-28,
+    opentelemetry-php-contrib PR #772): the package now requires sem-conv
+    `^1.45` and reads the constants that release defines
+    (`MESSAGING_SYSTEM_NAME`, `KafkaIncubatingAttributes::KAFKA_MESSAGE_KEY`,
+    `KAFKA_OFFSET`), so neither hook throws. This matrix moved to 0.2.0 on
+    2026-11-30 and `kafka->http` passes again from run-2026-11-30.1. The SDK
+    and extension versions did not change; the fix is the instrumentation
+    package. `http->kafka` and `kafka->kafka` still fail, for the reason
+    `otel-php-rdkafka-producev-headers-argument` describes.
   status: fixed
-  fixed_in: "open-telemetry/sdk 1.15.0 (ext-opentelemetry 1.5.0)"
+  fixed_in: "opentelemetry-auto-ext-rdkafka 0.2.0"
   links:
+    - { title: "contrib-auto-ext-rdkafka 0.2.0 release notes", url: "https://github.com/opentelemetry-php/contrib-auto-ext-rdkafka/releases/tag/0.2.0" }
+    - { title: "opentelemetry-php-contrib PR #772 (use sem-conv 1.45 attribute constants)", url: "https://github.com/open-telemetry/opentelemetry-php-contrib/pull/772" }
     - { title: "contrib-auto-ext-rdkafka 0.1.0 ExtRdKafkaInstrumentation.php", url: "https://github.com/opentelemetry-php/contrib-auto-ext-rdkafka/blob/0.1.0/src/ExtRdKafkaInstrumentation.php" }
     - { title: "opentelemetry-php-contrib PR #689 (move to namespaced SemConv classes)", url: "https://github.com/open-telemetry/opentelemetry-php-contrib/pull/689" }
     - { title: "sem-conv 1.45.0 MessagingIncubatingAttributes.php", url: "https://github.com/opentelemetry-php/sem-conv/blob/1.45.0/Incubating/Attributes/MessagingIncubatingAttributes.php" }
