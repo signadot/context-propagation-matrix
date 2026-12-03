@@ -8,26 +8,39 @@
 #
 # Sources: FINDINGS.md §1, §2, §6, §7, §11; REFERENCES.md "Datadog".
 
+# dd-trace-java loses W3C baggage on every boundary but http->http, for two
+# independent reasons that happen at opposite ends of a hop. The outbound
+# side (this annotation): gRPC client and Kafka/RabbitMQ producer
+# instrumentations inject from the span, which carries no baggage. The
+# inbound side (the next annotation): the gRPC server and Kafka/RabbitMQ
+# consumer instrumentations extract the baggage and then discard it. A hop
+# into a non-HTTP carrier needs the first fixed, a hop out of one needs the
+# second, and a non-HTTP -> non-HTTP hop needs both; those cells carry both.
 - id: datadog-java-baggage-non-http
   title: "dd-trace-java injects W3C baggage only on HTTP clients"
   match:
     - tool: datadog
       language: java
       header: baggage
-      boundary: ["*->grpc", "*->kafka", "*->rabbitmq", "grpc->http", "kafka->http", "rabbitmq->http"]
-  cause: "Non-HTTP client and messaging producer instrumentations inject from the span, not the current context, so the context-scoped baggage propagator finds nothing."
+      boundary: ["*->grpc", "*->kafka", "*->rabbitmq"]
+  cause: "The gRPC client and the Kafka and RabbitMQ producer instrumentations inject from the span, not the current context, so the context-scoped baggage propagator finds nothing."
   explanation: |
     With `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext,baggage` (and with
-    agent defaults), dd-trace-java 1.65.1 propagates W3C `baggage` on
-    `http->http` only. `traceparent`, `tracestate`, `ot-baggage-*` and
-    `x-datadog-*` cross all 16 boundaries. The trace survives and the baggage
-    does not, which makes the failure invisible to trace-waterfall debugging.
+    agent defaults), dd-trace-java 1.65.1 through 1.69.1 propagates W3C
+    `baggage` on `http->http` only. `traceparent`, `tracestate`,
+    `ot-baggage-*` and `x-datadog-*` cross all 16 boundaries. The trace
+    survives and the baggage does not, which makes the failure invisible to
+    trace-waterfall debugging.
 
-    Root cause: Kafka/AMQP producer and non-HTTP client instrumentations call
-    `defaultPropagator().inject(span, ...)`. Baggage lives on the thread-local
-    context, and `AgentSpan.get()` delegates non-span context keys to
-    `Context.root()` rather than `Context.current()`, so the baggage propagator
-    sees an empty context. Datadog confirmed the scoping on #11286 ("W3C baggage
+    Root cause on the outbound side: the Kafka and RabbitMQ producer and the
+    gRPC client instrumentations call `defaultPropagator().inject(span, ...)`
+    (1.69.1: `kafka-clients-3.8` `ProducerContextPropagationAdvice`,
+    `rabbitmq-amqp-2.7` `RabbitChannelInstrumentation`, `grpc-1.5`
+    `ClientCallImplInstrumentation`). Baggage lives on the thread-local context, and
+    `AgentSpan.get()` delegates non-span context keys to `Context.root()`
+    rather than `Context.current()`, so the baggage propagator sees an empty
+    context. HTTP clients inject from `Context.current()`, which is why
+    `http->http` passes. Datadog confirmed the scoping on #11286 ("W3C baggage
     propagation was specifically scoped to HTTP to begin with"; "Kafka
     instrumentation is indeed dropping all context elements except tracing at
     injection"). A community fix (PR #11330) documented the root cause exactly
@@ -35,20 +48,78 @@
     PR #12033, merged Jul 2026; groundwork in PR #8330 / PR #10767) so far
     covers async/HTTP paths only.
 
-    What a user can do: the legacy `ot-baggage-*` headers cross all 16
-    boundaries in this agent, or inject `baggage` manually at messaging and gRPC
-    call sites. Upstream fix: inject from `Context.current()` at the messaging
-    and gRPC inject sites. Only the Kafka case is reported (#11286); we found
-    no upstream report of the gRPC and RabbitMQ cases.
+    The `grpc->*`, `kafka->*` and `rabbitmq->*` cells have a second, inbound
+    cause as well (`datadog-java-baggage-dropped-at-non-http-extract`): fixing
+    the inject sites alone would turn only `http->grpc`, `http->kafka` and
+    `http->rabbitmq` green.
+
+    What a user can do: the legacy `ot-baggage-*` headers ride on the span
+    context and cross all 16 boundaries in this agent, or inject `baggage`
+    manually at messaging and gRPC call sites. Upstream fix: inject from
+    `Context.current()` at these sites. The Kafka producer is reported
+    (#11286); the gRPC client is fixed, together with the gRPC server, in the
+    open community PR #12721; we found no upstream report of the RabbitMQ
+    producer case.
   status: open
   links:
     - { title: "dd-trace-java #11286", url: "https://github.com/DataDog/dd-trace-java/issues/11286" }
     - { title: "dd-trace-java PR #11330 (community fix, closed unmerged)", url: "https://github.com/DataDog/dd-trace-java/pull/11330" }
+    - { title: "dd-trace-java PR #12721 (open: gRPC server and client, full context)", url: "https://github.com/DataDog/dd-trace-java/pull/12721" }
     - { title: "dd-trace-java #11510 (same class on Spring WebClient, fixed)", url: "https://github.com/DataDog/dd-trace-java/issues/11510" }
     - { title: "dd-trace-java PR #12027 (context-centric fix, async paths)", url: "https://github.com/DataDog/dd-trace-java/pull/12027" }
     - { title: "dd-trace-java PR #12033", url: "https://github.com/DataDog/dd-trace-java/pull/12033" }
     - { title: "dd-trace-java PR #8330 (context/tracing decoupling)", url: "https://github.com/DataDog/dd-trace-java/pull/8330" }
     - { title: "dd-trace-java PR #10767", url: "https://github.com/DataDog/dd-trace-java/pull/10767" }
+
+- id: datadog-java-baggage-dropped-at-non-http-extract
+  title: "dd-trace-java's gRPC server and messaging consumers extract W3C baggage and then discard it"
+  match:
+    - tool: datadog
+      language: java
+      header: baggage
+      boundary: ["grpc->*", "kafka->*", "rabbitmq->*"]
+  cause: "The gRPC server interceptor and the Kafka and RabbitMQ consumer instrumentations extract the whole inbound context, keep only the span context and run the handler under a span-only scope, so the baggage is not current when the handler calls out."
+  explanation: |
+    The inbound `baggage` header is read (the propagator copies it onto the
+    server span as `baggage.*` tags) and then dropped before the handler
+    runs. In dd-trace-java 1.69.1 the gRPC server interceptor and the Kafka
+    and RabbitMQ consumer instrumentations call the deprecated
+    `AgentPropagation.extractContextAndGetSpanContext`, which extracts the
+    full `Context` and returns only its span context, and they activate the
+    new span with `activateSpan(span)`, a span-only scope (`grpc-1.5`
+    `TracingServerInterceptor` lines 72 and 95, `kafka-clients-3.8`
+    `TracingIterator` line 102, `rabbitmq-amqp-2.7` `RabbitDecorator` lines
+    211 and 266). Whatever the handler then calls, even an HTTP client that
+    injects from `Context.current()`, finds no baggage to send, so
+    `grpc->http`, `kafka->http` and `rabbitmq->http` fail while `http->http`
+    passes. HTTP servers do not have this problem: PR #8820 moved them to
+    full-context extraction, and they run the handler under
+    `parentContext.with(span)`.
+
+    The `baggage.*` span tags make this easy to miss: the span shows the
+    baggage the service never had. The `ot-baggage-*` headers are unaffected
+    because Datadog baggage items live on the span context itself.
+
+    Upstream: #12654 (2026-09-26) reports the gRPC server case and lists the
+    Kafka, RabbitMQ, SQS, JMS and Pub/Sub consumers as the same shape without
+    reproducing them; this matrix reproduces the Kafka and RabbitMQ ones. The
+    community PR #12721 (open) fixes the two gRPC server instrumentations and
+    the gRPC client inject site, and leaves the messaging consumers out of
+    scope. Where the outbound carrier is also non-HTTP, the inject-side cause
+    (`datadog-java-baggage-non-http`) applies too.
+
+    What a user can do: read the `baggage` header from the gRPC `Metadata` or
+    message headers in the handler and re-inject it on outbound calls, or
+    rely on the legacy `ot-baggage-*` headers, which cross all 16 boundaries
+    in this agent.
+  status: open
+  links:
+    - { title: "dd-trace-java #12654", url: "https://github.com/DataDog/dd-trace-java/issues/12654" }
+    - { title: "dd-trace-java PR #12721 (open: gRPC server and client, full context)", url: "https://github.com/DataDog/dd-trace-java/pull/12721" }
+    - { title: "dd-trace-java PR #8820 (HTTP servers: full-context extraction)", url: "https://github.com/DataDog/dd-trace-java/pull/8820" }
+    - { title: "grpc-1.5 TracingServerInterceptor (v1.69.1)", url: "https://github.com/DataDog/dd-trace-java/blob/v1.69.1/dd-java-agent/instrumentation/grpc-1.5/src/main/java/datadog/trace/instrumentation/grpc/server/TracingServerInterceptor.java#L72-L95" }
+    - { title: "kafka-clients-3.8 TracingIterator (v1.69.1)", url: "https://github.com/DataDog/dd-trace-java/blob/v1.69.1/dd-java-agent/instrumentation/kafka/kafka-clients-3.8/src/main/java17/datadog/trace/instrumentation/kafka_clients38/TracingIterator.java#L102" }
+    - { title: "rabbitmq-amqp-2.7 RabbitDecorator (v1.69.1)", url: "https://github.com/DataDog/dd-trace-java/blob/v1.69.1/dd-java-agent/instrumentation/rabbitmq-amqp-2.7/src/main/java/datadog/trace/instrumentation/rabbitmq/amqp/RabbitDecorator.java#L211-L266" }
 
 - id: datadog-python-kafka-propagation-default-off
   title: "dd-trace-py: Kafka header injection is disabled by default"

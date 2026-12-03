@@ -11,7 +11,7 @@ rabbitmq}²); tracer versions as recorded per variant.
 
 ## 1. Datadog Java: W3C `baggage` survives only HTTP→HTTP — 1 of 16 boundaries
 
-**Observed** (dd-trace-java 1.65.1, `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext,baggage`
+**Observed** (dd-trace-java 1.65.1 through 1.69.1, `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext,baggage`
 and also with defaults): `baggage` propagated on http→http only; absent on the
 other **15** boundaries, including every RabbitMQ combination. `traceparent`,
 `tracestate`, `ot-baggage-*`, and `x-datadog-*` propagate on **all 16**.
@@ -39,13 +39,32 @@ rest of the Datadog Context (including baggage)"
 [PR #12033](https://github.com/DataDog/dd-trace-java/pull/12033), merged
 Jul 2026; same failure class fixed on Spring WebClient in
 [#11510](https://github.com/DataDog/dd-trace-java/issues/11510)) — but that
-work covers async/HTTP paths only; the messaging inject sites were still
-span-centric at 1.65.1, and no issue or PR exists for baggage on gRPC,
-RabbitMQ, or JMS boundaries at all — our measurements there appear
-unreported. Groundwork exists (context/tracing decoupling in
-[PR #8330](https://github.com/DataDog/dd-trace-java/pull/8330) and
-[PR #10767](https://github.com/DataDog/dd-trace-java/pull/10767), milestone
-1.61.0).
+work covers async/HTTP paths only; the messaging and gRPC-client inject sites
+are still span-centric at 1.69.1. Groundwork exists (context/tracing
+decoupling in [PR #8330](https://github.com/DataDog/dd-trace-java/pull/8330)
+and [PR #10767](https://github.com/DataDog/dd-trace-java/pull/10767),
+milestone 1.61.0).
+
+**Second root cause, inbound side**: the gRPC server interceptor and the
+Kafka and RabbitMQ consumer instrumentations call the deprecated
+`AgentPropagation.extractContextAndGetSpanContext`, which extracts the full
+context and returns only its span context, and run the handler under the
+span-only `activateSpan(span)`. The baggage is read (it appears as
+`baggage.*` tags on the server span) and then discarded, so nothing the
+handler calls can re-inject it — which is why `grpc→http`, `kafka→http` and
+`rabbitmq→http` fail even though the HTTP client injects from
+`Context.current()`. HTTP servers were moved to full-context extraction in
+[PR #8820](https://github.com/DataDog/dd-trace-java/pull/8820) (May 2025);
+the others were not. Reported for gRPC in
+[dd-trace-java#12654](https://github.com/DataDog/dd-trace-java/issues/12654)
+(Sep 2026), which names the messaging consumers as the same shape without
+reproducing them; a community draft,
+[PR #12721](https://github.com/DataDog/dd-trace-java/pull/12721) (Oct 2026,
+open), fixes both gRPC servers and the gRPC client inject site and leaves the
+consumers out of scope. The RabbitMQ producer and the Kafka/RabbitMQ
+consumers remain unreported upstream. A non-HTTP→non-HTTP hop needs both
+causes fixed; a hop into a non-HTTP carrier needs the first, a hop out of one
+needs the second.
 
 **Contrast**: dd-trace-js 6.14.0, dd-trace-go v2.10.1, dd-trace-dotnet 3.52.0
 and datadog-opentelemetry (Rust) 0.5.2 all propagate W3C baggage across **all
