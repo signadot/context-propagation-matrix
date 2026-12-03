@@ -1,10 +1,14 @@
 # verify.yml — pull-request gate. Works without secrets, so PRs from forks pass
 # everything except the New Relic relays (which need a licence key to boot).
 #
-# Four checks, named after what they do (these names are what branch
+# Five checks, named after what they do (these names are what branch
 # protection requires, so keep them stable):
 #
 #   "Go: gofmt, vet, test"
+#   "Nix dev shell builds"  (not required)
+#       flake.nix still evaluates, still holds a Go that go.mod accepts, and
+#       still has the tools run.sh reaches for. Nothing else would notice the
+#       flake falling behind a Dependabot bump of the `go` directive.
 #   "Registry, pins, annotations and scripts consistent"
 #       variants.yaml ↔ docker-compose.yml ↔ annotations/*.yaml ↔ the latest
 #       published results.json agree; every tracer pin in pins.yaml resolves;
@@ -92,6 +96,30 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./...
+
+  # The dev shell is only worth having if it still builds and still holds a Go
+  # that go.mod accepts. Dependabot raises the `go` directive on its own (see
+  # scripts/check-toolchains.sh for the same drift against the relay images),
+  # and nothing else would notice the flake falling behind it. go test is the
+  # `go` job's; the flake's sandbox has no network, so running it there would
+  # mean vendoring the module graph for a vendorHash to chase.
+  nix:
+    name: "Nix dev shell builds"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: nix flake check
+        run: nix flake check --print-build-logs
+      - name: The shell has the tools run.sh reaches for
+        run: |
+          nix develop --command bash -c '
+            set -e
+            for t in go gh jq git bash; do
+              command -v "$t" >/dev/null || { echo "missing from the dev shell: $t" >&2; exit 1; }
+            done
+            go version
+          '
 
   consistency:
     name: "Registry, pins, annotations and scripts consistent"

@@ -30,7 +30,12 @@ the tree by the harness; the design/contract is in [`DESIGN.md`](DESIGN.md).
 ## Run it
 
 Requirements: Docker + docker compose, and Go 1.26+ (`run.sh` runs the `cpm`
-CLI with `go run`).
+CLI with `go run`). The relays are containers, so nothing else is needed on
+the host: the Java, Node, Python, Go, .NET, Ruby, PHP and Rust toolchains are
+the Dockerfiles' business, which is the point of measuring them that way.
+
+With [Nix](#nix), `nix develop` gives you that host side at the versions CI
+uses, and `direnv allow` does it on `cd`.
 
 ```sh
 # infra (Kafka + RabbitMQ + sink)
@@ -62,6 +67,37 @@ per header — every cell of the matrix is auditable down to raw header values.
 the contract the website consumes; see DESIGN.md) and renders `MATRIX.md`.
 `results/raw`, `results/latest` and `results/MATRIX.md` are local, gitignored
 outputs; the published copy of every run is a release.
+
+### Nix
+
+`flake.nix` is a dev shell holding the host side of a run — Go, `gh`, `jq`,
+`git` and bash 5 — at the versions CI uses, so a check that passes
+here passes there.
+
+```sh
+nix develop                     # the shell
+nix develop -c ./run.sh otel-go # one command in it, without staying
+direnv allow                    # or enter it on cd, through .envrc
+nix-shell                       # the same shell, without flakes (shell.nix)
+nix flake check                 # the Go pin fits go.mod, the shell scripts parse
+```
+
+`nix flake check` deliberately stops there. Its sandbox has no network, so a
+`go test` inside it would need the module graph vendored into the repo and a
+`vendorHash` rewritten on every dependency bump; `go test ./...` in the shell
+costs nothing and is what CI runs.
+
+It does not carry a container runtime, and will say so if `docker` or `docker
+compose` is missing. Nix cannot usefully provide one: the daemon is a system
+service, on macOS it needs a VM, and a second `docker` on `PATH` would hide
+the compose plugin that Docker Desktop, OrbStack and colima install under
+`~/.docker/cli-plugins`. Bring your own — then everything works, including a
+full `./run.sh`. Everything that does not measure (`go test`, `cpm validate`,
+`cpm aggregate`, the script checks, `./run.sh fetch`) needs no Docker at all.
+
+The Go version is pinned in one place, `goFor` in `flake.nix`, and `nix flake
+check` fails if it ever falls behind `go.mod` — the same drift
+`scripts/check-toolchains.sh` guards for the relay images.
 
 ## How results reach the site
 
