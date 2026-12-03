@@ -43,6 +43,8 @@ gowant() {
 root_want=$(gowant go.mod)
 for pair in "go.mod docker/go.Dockerfile" \
             "gen/go.mod docker/go.Dockerfile" \
+            "go.mod cmd/cpm/Dockerfile" \
+            "gen/go.mod cmd/cpm/Dockerfile" \
             "relays/go/internal/go.mod relays/go/Dockerfile" \
             "relays/go/otel/go.mod relays/go/Dockerfile" \
             "relays/go/datadog/go.mod relays/go/Dockerfile" \
