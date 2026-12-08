@@ -8,7 +8,7 @@ go 1.26.0
 require github.com/Shopify/sarama v1.38.1
 
 require (
-	github.com/newrelic/go-agent/v3 v3.45.0
+	github.com/newrelic/go-agent/v3 v3.46.0
 	github.com/newrelic/go-agent/v3/integrations/nramqp v1.0.4
 	github.com/newrelic/go-agent/v3/integrations/nrgrpc v1.4.11
 	github.com/newrelic/go-agent/v3/integrations/nrsarama v1.0.2
@@ -19,6 +19,7 @@ require (
 )
 
 require (
+	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/eapache/go-resiliency v1.7.0 // indirect
 	github.com/eapache/go-xerial-snappy v0.0.0-20230731223053-c322873962e3 // indirect
@@ -38,7 +39,9 @@ require (
 	github.com/newrelic/csec-go-agent v1.6.0 // indirect
 	github.com/pierrec/lz4/v4 v4.1.33 // indirect
 	github.com/rcrowley/go-metrics v0.0.0-20250401214520-65e299d6c5c9 // indirect
-	github.com/stretchr/testify v1.12.1 // indirect
+	github.com/stretchr/objx v0.5.3 // indirect
+	go.opentelemetry.io/otel v1.47.0 // indirect
+	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	golang.org/x/arch v0.30.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
