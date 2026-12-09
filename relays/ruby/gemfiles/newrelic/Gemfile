@@ -9,4 +9,4 @@ gem 'rackup', '2.3.1'
 gem 'rdkafka', '0.31.0'
 gem 'sinatra', '4.2.2'
 
-gem 'newrelic_rpm', '10.9.1' # rdkafka + grpc + bunny instrumentation built in
+gem 'newrelic_rpm', '10.10.0' # rdkafka + grpc + bunny instrumentation built in
