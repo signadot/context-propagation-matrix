@@ -577,8 +577,10 @@ Two bots move versions, and they do not overlap:
   `app-deps` PR per ecosystem, across every tool directory of a language, so
   the variants of one language are never measured on different versions of
   the same application library (Ruby has a second group,
-  `otel-instrumentation`, for the OpenTelemetry instrumentation gems, which
-  are neither the pin nor a carrier). Every tracer package
+  `otel-instrumentation`, for the OpenTelemetry instrumentation gems, and Go
+  one, `otelc-contrib`, for the compile-time instrumentation modules
+  `relays/go-otelc/otel.instrumentation.go` declares; both are neither the
+  pin nor a carrier). Every tracer package
   that `pins.yaml` lists is in that ecosystem's `ignore` list, so Dependabot
   never proposes a tracer bump (it also cannot see the Dockerfile ARGs).
   `dependabot-automerge.yml` requests squash auto-merge on each of its PRs,
