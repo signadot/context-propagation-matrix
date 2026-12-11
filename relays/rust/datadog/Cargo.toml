@@ -45,7 +45,7 @@ http = "1"
 # opentelemetry and opentelemetry-http whenever it moves
 # datadog-opentelemetry (pins.yaml: datadog-rust, `follow`), so the three
 # always resolve together. Do not edit the two by hand.
-datadog-opentelemetry = "=0.6.0"
+datadog-opentelemetry = "=0.7.0"
 opentelemetry = "=0.33.0"
 opentelemetry-http = "=0.33.0"
 
