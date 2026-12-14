@@ -41,7 +41,7 @@ flowchart LR
 The site uses the two kinds it reads for different pages:
 
 - `run-*` releases are behind the scorecard, the tool and language pages,
-  the detail pages of the latest run, the run archive and the changelog.
+  the detail pages of the latest run and the run archive.
 - `variant-*` releases are behind the pages for one tracer version and the
   history pages.
 
@@ -68,7 +68,7 @@ each header.
 | Trigger | What it measures |
 | --- | --- |
 | Monday 06:17 UTC | Every variant |
-| Manual dispatch | The variants you name. The default is every variant |
+| Manual dispatch | The variants you name: ids, or a selector such as `stale`, `tool:datadog` or `language:python`. The default is every variant |
 | Push to `main` that changes a path in the workflow's `paths` list | The variants the push can affect, and the stale ones |
 | Every 6 hours, at minute 53 | The stale variants. It starts no job when there are none |
 
@@ -79,7 +79,7 @@ The 6-hourly run exists because a merge does not always start a run that
 measures it:
 
 - GitHub starts no push run for a merge made with a workflow's own token.
-  `bump-agents.yml` merges tracer bumps that way.
+  Tracer bumps and Dependabot pull requests are auto-merged that way.
 - Only one run can wait behind a running one. A newer run replaces the
   one that is waiting.
 - A job can fail.
@@ -237,6 +237,9 @@ written again:
 4. Write the annotations into every variant's `versions.json` again.
 5. Call the Netlify build hook.
 
+The workflow can also be started by hand. That is for a change to the
+aggregator that alters `results.json` without a new measurement.
+
 ## Filing by version: the `variant-<id>` releases
 
 `scripts/publish-versions.sh` keeps one release for each instrumented
@@ -256,6 +259,11 @@ measurement of the same version replaces it. `versions.json` holds the
 index and every document, so the site needs one download for each
 variant.
 
+`cpm versions` also gives each entry of `index.json` the date on which
+the tracer's registry published that version (`released_at`). It looks
+the date up over the network. When the lookup fails, the entry is
+published without a date and the next publish tries again.
+
 The script compares `index.json` with the list of assets each time it
 runs. It drops entries whose asset is gone and adds assets the index does
 not know. A release that two workflows updated at the same moment is put
@@ -270,9 +278,11 @@ and downloads:
 - `results.json` and `changes.json` of the newest 12 `run-*` releases
 - `versions.json` of every `variant-*` release
 
-While this repository is private the build needs a `GITHUB_TOKEN` that
-can read it. If the releases cannot be fetched, the build fails and the
-previous deploy stays up.
+The build needs a `GITHUB_TOKEN`. This repository is public, so the token
+is there for the rate limit only. GitHub allows 60 API requests an hour
+without a token. On 14 December 2026 one build needed about 75: 12 to
+list the releases, and one for each file it downloads. If the releases
+cannot be fetched, the build fails and the previous deploy stays up.
 
 The site is built again when a workflow here calls the Netlify build
 hook, and when something merges in the site repository.

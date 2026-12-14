@@ -8,12 +8,12 @@ Two bots move the pins. They never move the same package.
 
 | | Dependabot | `bump-agents.yml` |
 | --- | --- | --- |
-| Moves | Application dependencies, base images, tracer-adjacent packages | The tracers and agents |
-| Configured in | `.github/dependabot.yml` | `pins.yaml` and `.github/workflows/bump-agents.yml` |
+| Moves | Application dependencies, base images, tracer-adjacent packages, workflow actions | The tracers and agents |
+| Configured in | `.github/dependabot.yml` and `.github/workflows/dependabot-automerge.yml` | `pins.yaml` and `.github/workflows/bump-agents.yml` |
 | Looks for new versions | Weekly | Every 6 hours, at minute 41 |
-| Pull requests | One grouped pull request for each ecosystem. One for each image and for each tracer-adjacent package | One for each pin, on the branch `bump/<id>` |
-| Merged by | A person | Auto-merge, after the checks pass and one person approves |
-| Measured after the merge | At once, by the push run of `matrix.yml` | By the next run of `matrix.yml`, at most 6 hours later |
+| Pull requests | One grouped pull request for each ecosystem. One for each image, and one for each tracer-adjacent package or group of them | One for each pin, on the branch `bump/<id>` |
+| Merged by | Auto-merge, after the checks pass and one code owner approves. A person merges a major version | Auto-merge, after the checks pass and one code owner approves |
+| Measured after the merge | By the next run of `matrix.yml`, at most 6 hours later. At once when a person makes the merge | By the next run of `matrix.yml`, at most 6 hours later |
 
 ## Why two bots
 
@@ -65,7 +65,8 @@ Three commands read the file:
 ## What Dependabot moves
 
 `.github/dependabot.yml` has one entry for each ecosystem: Go modules,
-npm, pip, Bundler, Composer, Maven, NuGet, Cargo and Docker.
+npm, pip, Bundler, Composer, Maven, NuGet, Cargo, Docker and GitHub
+Actions.
 
 - **Application dependencies.** Everything that is not a tracer is in
   the group `app-deps`. Dependabot opens one pull request for the group
@@ -74,8 +75,14 @@ npm, pip, Bundler, Composer, Maven, NuGet, Cargo and Docker.
 - **Tracer-adjacent packages.** Some packages belong to a tracer and
   have their own version line: the OpenTelemetry Go contrib modules, the
   New Relic Go integrations, Orchestrion, the OpenTelemetry Ruby
-  instrumentation gems. `pins.yaml` does not list them. They are kept
-  out of the group, so each one is its own pull request.
+  instrumentation gems, and the `otelc-contrib` modules of the Go
+  compile-time relay. `pins.yaml` does not list them. They are kept
+  out of `app-deps`. Two sets have a group of their own, so each set is
+  one pull request: the Ruby instrumentation gems
+  (`otel-instrumentation`) and the `otelc-contrib` modules
+  (`otelc-contrib`). Each of the other packages is its own pull request.
+- **Workflow actions.** All of them are in the group `actions`, which
+  is one pull request.
 
 Every package that `pins.yaml` lists is in the `ignore` list of its
 ecosystem. Dependabot never opens a pull request for a tracer.
@@ -92,22 +99,42 @@ correctly:
 | Major versions of `eclipse-temurin` | It must move together with `java.version` in `pom.xml` and the Maven image |
 | The `maven` image | The JDK is in the image's suffix, which Dependabot does not read as a version |
 
-A person moves those. `toolchains.yml` fails a pull request in which a
-manifest and its Dockerfile name different toolchain versions.
+A person moves those. `scripts/check-toolchains.sh` fails a pull request
+in which a manifest and its Dockerfile disagree about a toolchain
+version. It is a step of the required consistency job in `verify.yml`,
+so such a pull request cannot auto-merge.
 
 ### Life of a Dependabot pull request
 
 1. Dependabot opens it, weekly.
-2. `verify.yml` runs. It builds and runs the relays the change can
-   affect.
-3. A person reviews and merges it.
-4. The merge is a push to `main`, so `matrix.yml` starts and measures
-   the variants the change can affect. A change to the root Go module
-   or to a shared image affects every variant.
+2. `dependabot-automerge.yml` requests squash auto-merge for it, with
+   two exceptions. A major version gets the label `major` and no
+   auto-merge. In a grouped pull request one major is enough. A pull
+   request with the label `blocked` gets no auto-merge for as long as
+   it has the label.
+3. `verify.yml` runs. It builds and runs the relays the change can
+   affect. When there are more than six, it builds and runs two
+   representative variants instead (`otel-node` and `datadog-python`).
+4. GitHub merges the pull request when the three required checks pass
+   and one code owner has approved it. A person merges a major.
+5. The next run of `matrix.yml` finds the variants the change can
+   affect stale and measures them. A change to the root Go module or to
+   a shared image affects every variant.
 
-A major version of a language runtime (Python, Ruby, Go) arrives as an
-ordinary pull request. The runtime is part of what a variant is measured
-on, so merging it is a decision, not routine.
+The auto-merge is requested with the workflow's own token, so the merge
+is made by `github-actions` and GitHub starts no push run for it. Step 5
+therefore waits for the next run of `matrix.yml`, which is at most 6
+hours away. A merge that a person makes is a push to `main` and starts
+`matrix.yml` at once.
+
+A person does one thing for each of these pull requests: the approving
+review. The checks start without approval. If Dependabot rebases the
+pull request after the review, GitHub dismisses the review and it has
+to be given again.
+
+A major version of a language runtime (Python, Ruby, Go) arrives as a
+pull request with the label `major`. The runtime is part of what a
+variant is measured on, so merging it is a decision, not routine.
 
 ## What `bump-agents.yml` moves
 
@@ -127,14 +154,32 @@ on, so merging it is a decision, not routine.
    branch in the meantime.
 4. **Open.** The workflow opens or updates the pull request. The title
    is `bump(<id>): <from> → <to>`. The labels are `dependencies`,
-   `tracer-bump` and `auto-merge`. It requests squash auto-merge and
-   closes any older pull request for the same pin.
-5. **Check.** `verify.yml` builds and runs the variants of the pin.
+   `tracer-bump`, `auto-merge` and the label Dependabot uses for the
+   pin's language (`java`, `python`, `.NET` and so on). It requests
+   squash auto-merge and closes any older pull request for the same pin.
+5. **Check.** `verify.yml` builds and runs the variants the bump can
+   affect. See "Which variants a bump affects" below.
 6. **Merge.** GitHub merges the pull request when the three required
-   checks pass and one person has approved it.
-7. **Measure.** The next run of `matrix.yml` finds the pin's variants
-   stale and measures them. That is a new `run-*` release, a site build
-   and a changelog entry.
+   checks pass and one code owner has approved it.
+7. **Measure.** The next run of `matrix.yml` finds those variants stale
+   and measures them. That is a new `run-*` release and a site build.
+
+### Which variants a bump affects
+
+A bump affects the variants that are built from the file it changes.
+
+- For Go, Node.js, Ruby and Rust that file is in the tool's own
+  directory. The bump affects the pin's variants.
+- For Java, .NET, PHP and Python the language shares the file: the
+  Dockerfile, or a requirements file in `relays/python`. The bump
+  affects every variant of the language, the baseline included.
+
+`verify.yml` builds and runs at most six variants for one pull request.
+When a change affects more, it builds and runs two representative
+variants instead (`otel-node` and `datadog-python`). A Python bump
+affects seven variants. Its pull request is therefore checked on those
+two, and not on the variant it moves unless that is `datadog-python`.
+The matrix run after the merge measures all seven.
 
 ### What a person does for each bump
 
@@ -147,12 +192,14 @@ The workflow uses its own token (`GITHUB_TOKEN`). That has two effects.
   waits for the next run of `matrix.yml`, which is at most 6 hours away.
 
 So each bump needs two actions from a person: **Approve and run**, and
-an approving review.
+an approving review from a code owner. `.github/CODEOWNERS` gives every
+path to the engineering team. A new push to the branch dismisses the
+review, so a bump that is rebuilt has to be approved again.
 
 The optional repository secret `BUMP_PAT` removes both effects. With it
 the workflow pushes and opens pull requests as the owner of that token.
 The checks then start without approval, and the merge starts
-`matrix.yml` at once. The secret was not set on 16 November 2026: bump
+`matrix.yml` at once. The secret was not set on 14 December 2026: bump
 pull requests were opened and merged by `github-actions`.
 
 ## Where the two meet
@@ -189,5 +236,6 @@ switched on.
 | Look for tracer releases now | Actions → bump-agents → Run workflow |
 | Apply one bump in a local checkout | `go run ./cmd/cpm pins latest -only <id> -apply` |
 | Measure a variant now | Actions → matrix → Run workflow, with the variant ids |
+| Measure what a merge left unmeasured, without waiting for the 6-hourly run | Actions → matrix → Run workflow, with `stale` |
 | Keep a version out of the back-tests | Add `backtest: { min: X }` or `skip: [...]` to the pin in `pins.yaml`, with the reason in a comment |
 | Measure older versions again | Actions → backtest → Run workflow, with `refresh`. See the limit in [results-pipeline.md](results-pipeline.md#limit-of-refresh) |
