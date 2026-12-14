@@ -232,9 +232,14 @@ updates:
   # relays/php pins php:8.3-apache by tag@digest and the extension installer by
   # exact version so its ~30 min gRPC compile stays cached between runs; the
   # digest and version bumps arrive here as PRs (see the Dockerfile header).
+  # /docker and /cmd/cpm name the same golang tag, so that the cpm image
+  # run.sh builds shares its first layers with the sink and driver. Each
+  # directory gets its own PR, so the two differ until both have merged; that
+  # costs a local run a second image pull and module download, nothing else.
   - package-ecosystem: docker
     directories:
       - /docker
+      - /cmd/cpm
       - /relays/go
       - /relays/go-orchestrion
       - /relays/go-otelc
