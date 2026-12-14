@@ -60,7 +60,8 @@
     (#11286); the gRPC client is fixed, together with the gRPC server, in the
     open community PR #12721; we found no upstream report of the RabbitMQ
     producer case.
-  status: open
+  status: fixed
+  fixed_in: "1.70.0"
   links:
     - { title: "dd-trace-java #11286", url: "https://github.com/DataDog/dd-trace-java/issues/11286" }
     - { title: "dd-trace-java PR #11330 (community fix, closed unmerged)", url: "https://github.com/DataDog/dd-trace-java/pull/11330" }
@@ -112,7 +113,8 @@
     message headers in the handler and re-inject it on outbound calls, or
     rely on the legacy `ot-baggage-*` headers, which cross all 16 boundaries
     in this agent.
-  status: open
+  status: fixed
+  fixed_in: "1.70.0"
   links:
     - { title: "dd-trace-java #12654", url: "https://github.com/DataDog/dd-trace-java/issues/12654" }
     - { title: "dd-trace-java PR #12721 (open: gRPC server and client, full context)", url: "https://github.com/DataDog/dd-trace-java/pull/12721" }
