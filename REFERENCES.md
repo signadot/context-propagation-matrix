@@ -324,12 +324,27 @@ all kafka-inbound legs lose everything; rabbitmq legs uninstrumented.
   ("Propagates the full context, including W3C baggage, over various async
   calls") — the context-centric migration covers async/HTTP paths only;
   messaging inject sites remain span-centric, consistent with our 1.65.1
-  measurement.
+  through 1.69.1 measurements.
+- [dd-trace-java#12654](https://github.com/DataDog/dd-trace-java/issues/12654)
+  (issue, open, 2026-09-26) — the *other* half of the loss, on the inbound
+  side: the `grpc-1.5` and `armeria-grpc-0.84` server interceptors extract
+  the full context, keep only the span context and run the handler under a
+  span-only scope, so `Baggage.current()` is empty and outbound calls from
+  the handler carry no `baggage`, even though the `baggage.*` tags appear on
+  the server span. The report lists the Kafka, RabbitMQ, SQS, JMS and Pub/Sub
+  consumers as callers of the same deprecated
+  `extractContextAndGetSpanContext` helper, unreproduced; our `kafka->http`
+  and `rabbitmq->http` cells reproduce two of them. Cross-referenced from
+  #11286's timeline only (no comment there mentions it).
+- [dd-trace-java PR #12721](https://github.com/DataDog/dd-trace-java/pull/12721)
+  (PR, open draft, community, 2026-10-01) — "Propagate inbound W3C baggage
+  through gRPC server handlers": both gRPC servers extract the full context
+  and attach `parentContext.with(span)`; the `grpc-1.5` client injects
+  `currentContext()`. Messaging consumers are explicitly out of scope.
 
-**Not found upstream**: no issue exists for baggage loss on gRPC, RabbitMQ,
-or JMS boundaries — #11286 (Kafka) is the only messaging report; our
-gRPC/RabbitMQ measurements appear unreported. No open PR fixes the messaging
-inject sites.
+**Not found upstream**: no report of baggage loss at the RabbitMQ producer
+or at the Kafka/RabbitMQ consumers (#12654 names the consumers without
+reproducing them); no PR touches the messaging inject or extract sites.
 
 ### Python: Kafka injection off by default; consumer never continues context
 
@@ -723,8 +738,9 @@ Findings with **no upstream source** — each verified absent by search on
    instrumentation README.
 4. **DataDog/dd-trace-php** — rdkafka consume closes its span inside
    `consume()`, so extracted context never reaches user code.
-5. **DataDog/dd-trace-java** — baggage loss on gRPC/RabbitMQ/JMS boundaries
-   (only Kafka is reported, in #11286).
+5. **DataDog/dd-trace-java** — baggage loss at the RabbitMQ producer and at
+   the Kafka/RabbitMQ consumers (the Kafka producer is #11286; the gRPC
+   server is #12654, which names the consumers without reproducing them).
 6. **open-telemetry/opentelemetry-python-contrib** — baggage dimension of
    the confluent-kafka consume gap (existing issues cover trace identity
    only). Same for **opentelemetry-dotnet-instrumentation** (Kafka baggage).

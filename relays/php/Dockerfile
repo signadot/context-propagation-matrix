@@ -18,9 +18,9 @@
 # the digest and the version as PRs: a cold build is paid once per deliberate
 # bump, not once per run. Keep the tag in front of the digest — that is the
 # form Dependabot updates.
-FROM mlocati/php-extension-installer:2.13.2 AS php-ext-installer
+FROM mlocati/php-extension-installer:2.13.4 AS php-ext-installer
 
-FROM php:8.5-apache@sha256:08af36df144462d84c7f16190557eec06cb9f656882685610b712a15eec54d46 AS app
+FROM php:8.5-apache@sha256:0a785eab8b7eb4836f9c6093771c8ea15ff8ba7269444f3da70a1d33d15fe664 AS app
 
 COPY --from=php-ext-installer /usr/bin/install-php-extensions /usr/local/bin/
 
@@ -88,7 +88,7 @@ RUN composer require --no-interaction \
       open-telemetry/sdk:1.15.0 \
       open-telemetry/opentelemetry-auto-slim:1.5.1 \
       open-telemetry/opentelemetry-auto-curl:0.4.0 \
-      open-telemetry/opentelemetry-auto-ext-rdkafka:0.1.0
+      open-telemetry/opentelemetry-auto-ext-rdkafka:0.2.0
 ENV OTEL_PHP_AUTOLOAD_ENABLED=true \
     OTEL_TRACES_EXPORTER=none \
     OTEL_METRICS_EXPORTER=none \
@@ -98,7 +98,7 @@ ENV OTEL_PHP_AUTOLOAD_ENABLED=true \
 # (each release's setup script installs that release's tracer). Tracer
 # version is read at runtime via phpversion('ddtrace') for /info.
 FROM app AS datadog
-ARG DD_PHP_TRACER_VERSION=1.27.2
+ARG DD_PHP_TRACER_VERSION=2.0.0
 RUN curl -fLo /tmp/datadog-setup.php \
       "https://github.com/DataDog/dd-trace-php/releases/download/${DD_PHP_TRACER_VERSION}/datadog-setup.php" \
  && php /tmp/datadog-setup.php --php-bin=all \
@@ -113,7 +113,7 @@ RUN curl -fLo /tmp/datadog-setup.php \
 # are auto-instrumented for distributed tracing; php-amqplib has agent
 # instrumentation (agent >= 11.6); ext-rdkafka and ext-grpc are unsupported.
 FROM app AS newrelic
-ARG NEWRELIC_PHP_AGENT_VERSION=12.12.0.41
+ARG NEWRELIC_PHP_AGENT_VERSION=12.14.0.44
 RUN set -eux; \
     ver="${NEWRELIC_PHP_AGENT_VERSION}"; \
     curl -fsSL "https://download.newrelic.com/php_agent/archive/${ver}/newrelic-php5-${ver}-linux.tar.gz" \
@@ -129,7 +129,7 @@ ENTRYPOINT ["/newrelic-entrypoint.sh"]
 # --- Elastic: APM PHP agent via the documented .deb package (per-arch).
 # Must tolerate an unreachable ELASTIC_APM_SERVER_URL (it logs and drops).
 FROM app AS elastic
-ARG ELASTIC_APM_PHP_VERSION=1.17.1
+ARG ELASTIC_APM_PHP_VERSION=1.17.2
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     curl -fLo /tmp/apm-agent-php.deb \

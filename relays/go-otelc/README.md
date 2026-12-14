@@ -7,9 +7,17 @@ compilation by
 [otelc](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation)
 — `go tool otelc go build` instead of `go build` is the only delta from an
 uninstrumented build. otelc is a Go 1.24+ tool dependency, pinned in `go.mod`
-via the `tool` directive (Dependabot bumps it); with no committed config it
-analyzes the dependency graph and enables every instrumentation it has for
-the libraries the app imports.
+via the `tool` directive (`pins.yaml` `otelc`; bump-agents.yml moves it).
+Which instrumentations it weaves is declared in `otel.instrumentation.go`, a
+`//go:build tools` file that never compiles into the binary: since otelc
+1.3.0 the instrumentations are separate modules under
+[`go.opentelemetry.io/otelc-contrib`](https://github.com/open-telemetry/opentelemetry-go-compile-contrib),
+with their own versions. `go tool otelc pin` generated the file from the
+app's imports (one package per library, client/server and producer/consumer
+halves separately, plus stdlib `log` correlation and SDK `init`); Dependabot
+bumps them as the `otelc-contrib` group. Before 1.3.0 the same
+instrumentations were bundled with otelc and enabled by dependency-graph
+discovery; the variant's version axis stays the otelc toolchain.
 
 | leg | library | woven? |
 |---|---|---|
@@ -34,6 +42,13 @@ Gotchas encoded in the Dockerfile:
   binary fails the image build.
 - otelc's dependency sync edits `go.mod`/`go.sum` during the build (inside
   the image only). Its local scratch directory `.otelc-build/` is gitignored.
+- Back-tests build older otelc pins with this Dockerfile and the committed
+  `otel.instrumentation.go`, and no otelc before 1.3.0 builds that layout:
+  1.0.1–1.2.2 fail resolving the contrib modules ("package …/otelctrace is
+  not part of a module"), and their CLI is also rejected by the urfave/cli
+  v3.14.0 that 1.3.0 pulls in ("flag "rules" defined multiple times").
+  `pins.yaml` therefore floors back-tests at 1.3.0; 1.0.1–1.2.2 were measured
+  with the instrumentations otelc then bundled and stay published as filed.
 - otelc is a `tool` dependency, not a dependency of the binary, so
   `debug.ReadBuildInfo` cannot see its version. The Dockerfile stamps it with
   `-ldflags "-X main.tracerVersion=$(go list -m -f '{{.Version}}' go.opentelemetry.io/otelc)"`

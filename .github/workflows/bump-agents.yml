@@ -6,7 +6,10 @@
 # (.github/dependabot.yml) and moved here instead. Every 6 hours: look up the
 # newest stable version of each pin in its registry (`cpm pins latest`) and
 # keep exactly ONE open PR per pin, on branch `bump/<id>`, labelled
-# tracer-bump + auto-merge + dependencies, with squash auto-merge requested.
+# tracer-bump + auto-merge + dependencies + the language label Dependabot
+# gives that language's PRs (python, javascript, .NET, …, so `label:python`
+# finds every PR that moved the Python relays), with squash auto-merge
+# requested.
 # A newer upstream release rewrites that branch (main + one commit) and the
 # PR in place; any older PR for the same pin is closed as superseded.
 # Merging touches relays/**, and matrix.yml measures the bumped variants →
@@ -66,8 +69,8 @@ jobs:
     outputs:
       bumps: ${{ steps.find.outputs.bumps }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -101,13 +104,16 @@ jobs:
       # The exact arrow matters: the title is how daily runs recognise an
       # up-to-date PR, and how superseded ones are found.
       TITLE: 'bump(${{ matrix.bump.id }}): ${{ matrix.bump.from }} → ${{ matrix.bump.to }}'
+      # Dependabot's label for the pin's language (`cpm pins latest`, from
+      # the variants it lists); empty when unknown.
+      LABEL: ${{ matrix.bump.label }}
       # BUMP_PAT when set (see the header), else the workflow token.
       GH_TOKEN: ${{ secrets.BUMP_PAT || github.token }}
     steps:
       # Always branch from current main, whatever ref dispatched the run.
       # The token is persisted for `git push`, so pushes come from BUMP_PAT
       # when it is set (and so trigger `pull_request: synchronize`).
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0 # scripts/bump-pr-stale.sh: back to where the bump branch forked
@@ -147,15 +153,17 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.existing.outputs.skip != 'true'
         with:
           go-version-file: go.mod
           cache: true
       # `cpm pins latest -apply` moves Cargo.lock with `cargo update` for the
       # Rust relays (as backtest.yml does for `cpm pins set`).
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: steps.existing.outputs.skip != 'true' && matrix.bump.kind == 'cargo'
+        with:
+          toolchain: stable
       # ... and Gemfile.lock with `bundle lock` for the Ruby relays, under the
       # Ruby of the relay image (its FROM tag, so the two cannot drift): the
       # lock is resolved by the Ruby and Bundler that install it.
@@ -163,7 +171,7 @@ jobs:
         id: ruby
         if: steps.existing.outputs.skip != 'true' && matrix.bump.kind == 'bundler'
         run: sed -nE 's/^FROM ruby:([0-9.]+).*/version=\1/p' relays/ruby/Dockerfile >> "$GITHUB_OUTPUT"
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         if: steps.existing.outputs.skip != 'true' && matrix.bump.kind == 'bundler'
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
@@ -199,8 +207,8 @@ jobs:
         if: steps.apply.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          git config user.name "matrix-bot"
-          git config user.email "matrix-bot@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # The branch is always main + exactly one commit: (re)create it here.
           git checkout -B "$BRANCH"
           jq -r '.[0].files[]' /tmp/bump.json | xargs git add --
@@ -227,9 +235,17 @@ jobs:
           HAS_PAT: ${{ secrets.BUMP_PAT != '' }}
         run: |
           set -euo pipefail
-          # Idempotent: both labels exist after the first run.
+          # Idempotent: the labels exist after the first run. The language
+          # label is normally Dependabot's, created with its first PR for
+          # that ecosystem; made here with Dependabot's wording in case a
+          # tracer bump comes first (a fresh fork).
           gh label create tracer-bump --color 0E8A16 --description "Moves a tracer/agent pin; merged automatically when checks pass" 2>/dev/null || true
           gh label create auto-merge --color 5319E7 --description "Auto-merge enabled by a workflow" 2>/dev/null || true
+          labels=dependencies,tracer-bump,auto-merge
+          if [[ -n "$LABEL" ]]; then
+            gh label create "$LABEL" --color EDEDED --description "Pull requests that update $LABEL code" 2>/dev/null || true
+            labels+=",$LABEL"
+          fi
 
           body=$(jq -r '.[0] |
             "Moves the **\(.id)** pin from `\(.from)` to `\(.to)`.\n\n" +
@@ -243,11 +259,11 @@ jobs:
           ' /tmp/bump.json)
 
           if [[ -n "$EXISTING" ]]; then
-            gh pr edit "$EXISTING" --title "$TITLE" --body "$body" --add-label dependencies,tracer-bump,auto-merge
+            gh pr edit "$EXISTING" --title "$TITLE" --body "$body" --add-label "$labels"
             pr=$EXISTING
             echo "updated #$pr"
           else
-            url=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$body" --label dependencies,tracer-bump,auto-merge)
+            url=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$body" --label "$labels")
             pr=${url##*/}
             echo "opened #$pr ($url)"
           fi
