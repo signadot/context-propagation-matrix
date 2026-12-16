@@ -9,10 +9,10 @@
         "ext-grpc": "*",
         "ext-rdkafka": "*",
         "slim/slim": "4.16.1",
-        "slim/psr7": "1.8.1",
+        "slim/psr7": "1.8.2",
         "php-amqplib/php-amqplib": "3.8.0",
         "grpc/grpc": "1.86.0",
-        "google/protobuf": "5.36.2"
+        "google/protobuf": "5.37.0"
     },
     "autoload": {
         "psr-4": {
