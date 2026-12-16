@@ -35,7 +35,7 @@ markupsafe==3.0.4
     #   werkzeug
 pika==1.5.1
     # via -r requirements.in
-protobuf==7.36.2
+protobuf==7.37.0
     # via
     #   -r requirements.in
     #   grpcio-tools
