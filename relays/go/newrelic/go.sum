@@ -58,8 +58,8 @@ github.com/klauspost/compress v1.20.3 h1:zWNoFqq/lSuYQRim3dUXlXeA0IqwuZGicdG5ZTf
 github.com/klauspost/compress v1.20.3/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/newrelic/csec-go-agent v1.6.0 h1:OCShRZgiE+kg37jk+QXHw9e9EQ9BvLOeQTk+ovJhnrE=
 github.com/newrelic/csec-go-agent v1.6.0/go.mod h1:LiLGm6a+q+hkmTnrxrYw1ToToirThOHydjrrLMtci5M=
-github.com/newrelic/go-agent/v3 v3.46.0 h1:wCGK9M6f04H5VSMi/FASHnY8+udo8NZDGQPFoDndBoc=
-github.com/newrelic/go-agent/v3 v3.46.0/go.mod h1:IJ+4fk/lr7FksD8pNeV/pJIEEALWdVOHnzuvhhpdYxc=
+github.com/newrelic/go-agent/v3 v3.47.0 h1:aRjYMy3yeo1mOurqpzW293FjyT03q7okTfQ2XRI7YOM=
+github.com/newrelic/go-agent/v3 v3.47.0/go.mod h1:HkN+Rv/Uu1qrt/yr7+yPGf7R/vANhDUQ35DALtYnyVg=
 github.com/newrelic/go-agent/v3/integrations/nramqp v1.0.5 h1:upRE/n5w6yuEi1JeGqIZecYK/hptzf9spz+C1SK9/dY=
 github.com/newrelic/go-agent/v3/integrations/nramqp v1.0.5/go.mod h1:n7GaZ0IqYuvgdO8EWVeo8WOusNacz8h9q4ajAQ/QYnU=
 github.com/newrelic/go-agent/v3/integrations/nrgrpc v1.4.11 h1:+Hs6mT6HZatG4yPFn5nwGKe5mU1pHcOFfnmncxqYlz8=
