@@ -95,18 +95,22 @@
     `main.go`, zero tracing imports); only the build command differs from an
     uninstrumented build.
 
-    **otel-go-compiletime** (otelc v1.1.0): kafka-go's `Reader` is a pull-style
-    API (`ReadMessage(ctx)` in an app-owned loop) with no callback boundary, so
+    **otel-go-compiletime** (`otelc v1.3.0`, `otelc-contrib v0.1.0`,
+    `run-2026-12-21`): kafka-go's `Reader` is a pull-style API
+    (`ReadMessage(ctx)` in an app-owned loop) with no callback boundary, so
     the woven consumer instrumentation has nowhere to hand the extracted context
-    back to application code. The app's loop context is `context.Background()`
-    and outbound calls carry nothing, not even a new trace (with no valid span
-    context the W3C propagator injects nothing). PR #1076 confirms a consume
-    span is created per `FetchMessage`; the missing half is activation, not
-    extraction. Issue #695 (open) is the maintainer-acknowledged messaging
-    semconv workstream naming this gap ("a process-span story for the zero-code
-    gap") and planning IBM/sarama next. By contrast, the same variant carries
-    baggage *into* Kafka with zero source changes, because kafka-go's
-    `Writer.WriteMessages(ctx, …)` takes a context.
+    back to application code. The app's loop context is `context.Background()`,
+    and on all four `kafka->*` hops outbound calls start a fresh root trace
+    (`traceparent` is `new_trace`; `tracestate` and `baggage` are absent).
+    With `otelc v1.1.0` those outbound calls carried no trace headers at all.
+    PR #1076 confirms a consume span is created per `FetchMessage`; the missing
+    half is activation, not extraction. `otelckafka/consumer` exports
+    `ExtractContext(msg)` for callers that extract and pass the context
+    manually. `opentelemetry-go-compile-contrib#74` (transferred from
+    `otelc#695`, open) tracks the messaging semconv workstream naming this gap
+    ("a process-span story for the zero-code gap") and planning IBM/sarama next.
+    By contrast, the same variant carries baggage *into* Kafka with zero source
+    changes, because kafka-go's `Writer.WriteMessages(ctx, …)` takes a context.
 
     **datadog-go-orchestrion** (v1.13.0, dd-trace-go v2.10.1, IBM/sarama
     v1.60.2): the woven consumer-group instrumentation does not continue the
@@ -122,7 +126,7 @@
   status: open
   links:
     - { title: "opentelemetry-go-compile-instrumentation", url: "https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation" }
-    - { title: "opentelemetry-go-compile-instrumentation #695 (messaging semconv workstream)", url: "https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/issues/695" }
+    - { title: "opentelemetry-go-compile-contrib #74 (transferred from otelc #695, messaging semconv workstream)", url: "https://github.com/open-telemetry/opentelemetry-go-compile-contrib/issues/74" }
     - { title: "opentelemetry-go-compile-instrumentation PR #1076 (kafka.Reader.FetchMessage)", url: "https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/pull/1076" }
     - { title: "Orchestrion", url: "https://github.com/DataDog/orchestrion" }
     - { title: "dd-trace-go contrib IBM/sarama (manual pattern)", url: "https://pkg.go.dev/github.com/DataDog/dd-trace-go/contrib/IBM/sarama/v2" }
@@ -155,20 +159,24 @@
     amqp091/RabbitMQ contrib, so Orchestrion has nothing to enable on RabbitMQ
     legs.
 
-    **otel-go-compiletime** (otelc 1.2.0): publish is woven. `http->rabbitmq`
-    and `grpc->rabbitmq` pass for `traceparent`, `tracestate` and `baggage` with
-    no source change; the same legs measured as dark with otelc 1.1.0. Nothing
-    continues a trace after a consume: on `rabbitmq->*` every outbound call,
-    including a RabbitMQ publish, starts a fresh root (`traceparent` is
-    `new_trace`, `tracestate` and `baggage` are absent). The relay's consume loop
-    is application code that calls the forwarder with `context.Background()`,
-    and the woven build does not change that.
+    **otel-go-compiletime** (`otelc v1.3.0`, `otelcamqp091 v0.1.0`,
+    `run-2026-12-21`): publish has been woven since `otelc 1.2.0`.
+    `http->rabbitmq` and `grpc->rabbitmq` pass for `traceparent`, `tracestate`
+    and `baggage` with no source change; the same legs measured as dark with
+    `otelc 1.1.0`. Nothing continues a trace after a consume: on `rabbitmq->*`
+    every outbound call, including a RabbitMQ publish, starts a fresh root
+    (`traceparent` is `new_trace`, `tracestate` and `baggage` are absent). The
+    relay's consume loop is application code that calls the forwarder with
+    `context.Background()`, and the woven build does not change that. Unlike
+    `otelckafka/consumer`, `otelcamqp091` does not yet export an
+    `ExtractContext` helper (`opentelemetry-go-compile-contrib#213`).
 
     The hand-wired `otel-go` and `datadog-go` relays pass all RabbitMQ legs with
     hand-written AMQP carriers.
   status: open
   links:
     - { title: "otelc getting-started (supported libraries)", url: "https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/blob/main/docs/getting-started.md" }
+    - { title: "opentelemetry-go-compile-contrib #213 (amqp091 ExtractContext parity)", url: "https://github.com/open-telemetry/opentelemetry-go-compile-contrib/issues/213" }
     - { title: "Orchestrion", url: "https://github.com/DataDog/orchestrion" }
     - { title: "Datadog Go compile-time instrumentation docs", url: "https://docs.datadoghq.com/tracing/trace_collection/automatic_instrumentation/dd_libraries/go/?tab=compiletimeinstrumentation" }
 

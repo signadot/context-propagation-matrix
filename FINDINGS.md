@@ -559,6 +559,10 @@ the SDK bootstrap that honors `OTEL_PROPAGATORS`).
   extracted context back to application code — the app's loop context is
   `context.Background()` and outbound calls carry nothing (not even a new
   trace: with no valid span context, the W3C propagator injects nothing).
+  *(Historical `v1.1.0` result. On `otelc v1.3.0` / `otelc-contrib v0.1.0`,
+  `run-2026-12-21`, all four `kafka->*` legs emit a fresh root `traceparent`
+  while still losing `tracestate` and `baggage`; see
+  `go-weavers-kafka-consume-no-context-activation`.)*
   The dominant failure class of the whole matrix (§14.1), reproduced by a
   compile-time weaver.
 - **RabbitMQ legs: no instrumentation exists.** otelc's supported list has
