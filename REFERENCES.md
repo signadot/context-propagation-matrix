@@ -279,14 +279,15 @@ all kafka-inbound legs lose everything; rabbitmq legs uninstrumented.
   [getting-started.md](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/blob/main/docs/getting-started.md)
   lists `segmentio/kafka-go` as the only messaging client: no sarama, no
   franz-go, no AMQP client — the rabbitmq column measures that absence.
-- [opentelemetry-go-compile-instrumentation#695](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/issues/695)
-  (issue, open) — maintainer-acknowledged messaging-semconv workstream that
-  names our exact consume-side gap ("a process-span story for the zero-code
-  gap", kafka-go span-links fix) and plans IBM/sarama as the next client.
-  Structural cause of the dark kafka-inbound legs: kafka-go's `Reader` is a
-  pull API with no callback boundary, so the woven consumer has no place to
-  hand the extracted context to application code, whose loop context is
-  `context.Background()`.
+- [opentelemetry-go-compile-contrib#74](https://github.com/open-telemetry/opentelemetry-go-compile-contrib/issues/74)
+  (transferred from `otelc#695`, issue, open) — maintainer-acknowledged
+  messaging-semconv workstream that names our exact consume-side gap ("a
+  process-span story for the zero-code gap", kafka-go span-links fix) and plans
+  IBM/sarama as the next client. Structural cause of the `kafka->*` failures:
+  kafka-go's `Reader` is a pull API with no callback boundary, so the woven
+  consumer has no place to hand the extracted context to application code,
+  whose loop context is `context.Background()` (measured as empty on `v1.1.0`,
+  fresh root `traceparent` on `v1.3.0` / `run-2026-12-21`).
 - [opentelemetry-go-compile-instrumentation#1076](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/pull/1076)
   (PR, merged) — `(*kafka.Reader).FetchMessage` instrumentation, confirming
   the consume span is created per message; the missing half is activation,
