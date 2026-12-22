@@ -16,6 +16,6 @@ gem 'karafka', '2.6.1'
 gem 'puma', '8.2.0'
 gem 'rackup', '2.3.1'
 gem 'sinatra', '4.2.2'
-gem 'waterdrop', '2.10.12'
+gem 'waterdrop', '2.10.13'
 
 gem 'datadog', '2.50.0'
