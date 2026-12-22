@@ -7,7 +7,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
 
@@ -18,7 +18,7 @@
   <properties>
     <java.version>25</java.version>
     <grpc.version>1.86.0</grpc.version>
-    <protobuf.version>4.37.0</protobuf.version>
+    <protobuf.version>4.37.1</protobuf.version>
     <!-- Spring Boot 4 manages gRPC and protobuf too; point its properties at
          ours so the transitive grpc-core/grpc-api match the explicit stubs. -->
     <grpc-java.version>${grpc.version}</grpc-java.version>
