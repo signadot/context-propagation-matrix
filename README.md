@@ -29,8 +29,9 @@ the tree by the harness; the design/contract is in [`DESIGN.md`](DESIGN.md).
 
 ## Run it
 
-Requirements: Docker + docker compose, and Go 1.26+ (`run.sh` runs the `cpm`
-CLI with `go run`).
+Requirements: Docker with docker compose is enough for `./run.sh`, which
+builds and runs the `cpm` CLI in a container. Go 1.26+ is only needed to call
+`cpm` directly, as the `go run ./cmd/cpm ...` lines below do.
 
 ```sh
 # infra (Kafka + RabbitMQ + sink)

@@ -11,8 +11,10 @@ the PHP and Rust relays and the RabbitMQ column were built that way.
 
 ## Running locally
 
-Requirements: Docker with `docker compose`, Go 1.26+ (for the `cpm` CLI), and
-the GitHub CLI (`gh`) if you want to pull published results.
+Requirements: Docker with `docker compose` for `./run.sh`, which builds and
+runs the `cpm` CLI in a container; Go 1.26+ to call `cpm` directly (the
+`go run ./cmd/cpm ...` lines below) or to run the Go tests; and the GitHub
+CLI (`gh`) if you want to pull published results.
 
 ```sh
 git clone https://github.com/signadot/context-propagation-matrix
